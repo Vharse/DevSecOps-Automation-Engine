@@ -21,48 +21,6 @@ updates:
         patterns:
           - "*"
 
-  # 1B. GitHub Actions (Custom Slack Action Directory)
-  - package-ecosystem: "github-actions"
-    directory: "/.github/actions/slack-github-action"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "06:00"
-      timezone: "Africa/Lagos"
-    cooldown:
-      default-days: 5
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(ci)"
-    labels:
-      - "dependencies"
-      - "github-actions"
-    groups:
-      slack-actions:
-        patterns:
-          - "*"
-
-  # 1C. Slack Action (npm)
-  - package-ecosystem: "npm"
-    directory: "/.github/actions/slack-github-action"
-    schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "06:00"
-      timezone: "Africa/Lagos"
-    cooldown:
-      default-days: 5
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "chore(deps)"
-    labels:
-      - "dependencies"
-      - "npm"
-    groups:
-      slack-npm:
-        patterns:
-          - "*"
-
   # 1D. CodeQL Action (npm)
   - package-ecosystem: "npm"
     directory: "/.github/actions/codeql-action"
