@@ -41,7 +41,7 @@ jobs:
         id: locate_dockerfile
         run: |
           DOCKERFILE_PATH=""
-          for candidate in "Dockerfile" "src/Dockerfile" "app/Dockerfile" "backend/Dockerfile"; do
+          for candidate in "Dockerfile" "src/Dockerfile" "app/Dockerfile" "backend/Dockerfile" "server/Dockerfile" "api/Dockerfile"; do
             if [ -f "$candidate" ]; then
               DOCKERFILE_PATH="$candidate"
               break
@@ -49,16 +49,19 @@ jobs:
           done
 
           if [ -z "$DOCKERFILE_PATH" ]; then
-            DOCKERFILE_PATH=$(find . -maxdepth 3 -name "Dockerfile" -not -path "./.git/*" | head -n 1)
+            DOCKERFILE_PATH=$(find . -maxdepth 5 -type f \( -name "Dockerfile" -o -name "Dockerfile.*" \) -not -path "./.git/*" -not -path "./_engine/*" -not -path "./node_modules/*" | sort | head -n 1)
           fi
 
           if [ -n "$DOCKERFILE_PATH" ]; then
-            BUILD_CONTEXT=$(dirname "$DOCKERFILE_PATH")
+            CLEAN_PATH="${DOCKERFILE_PATH#./}"
+            BUILD_CONTEXT="."
             echo "found=true" >> $GITHUB_OUTPUT
-            echo "dockerfile=$DOCKERFILE_PATH" >> $GITHUB_OUTPUT
+            echo "dockerfile=$CLEAN_PATH" >> $GITHUB_OUTPUT
             echo "context=$BUILD_CONTEXT" >> $GITHUB_OUTPUT
+            echo "Located Dockerfile: $CLEAN_PATH (context: $BUILD_CONTEXT)"
           else
             echo "found=false" >> $GITHUB_OUTPUT
+            echo "No Dockerfile found in repository."
           fi
 
       - name: "Build and Launch Target Application"
