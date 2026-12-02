@@ -26,15 +26,23 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Checkout Engine Actions
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Vharse/Devsecops-Automation-Engine
+          ref: main
+          path: _engine
+          persist-credentials: false
+
       - name: Gitleaks Secret Scan
-        uses: ./.github/actions/gitleaks-action
+        uses: ./_engine/.github/actions/gitleaks-action
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_REPORT: gitleaks-results.json
 
       - name: Semgrep SAST Scan
-        uses: ./.github/actions/semgrep-action
+        uses: ./_engine/.github/actions/semgrep-action
         continue-on-error: true
         env:
           SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
@@ -65,7 +73,7 @@ jobs:
 
       - name: SonarQube Scan
         if: steps.sonar_check.outputs.enabled == 'true'
-        uses: ./.github/actions/sonarqube-scan-action
+        uses: ./_engine/.github/actions/sonarqube-scan-action
         continue-on-error: true
         with:
           args: >

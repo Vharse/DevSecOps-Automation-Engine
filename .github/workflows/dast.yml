@@ -37,10 +37,38 @@ jobs:
       - name: "Checkout Source Code"
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
+      - name: "Locate Dockerfile"
+        id: locate_dockerfile
+        run: |
+          DOCKERFILE_PATH=""
+          for candidate in "Dockerfile" "src/Dockerfile" "app/Dockerfile" "backend/Dockerfile"; do
+            if [ -f "$candidate" ]; then
+              DOCKERFILE_PATH="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$DOCKERFILE_PATH" ]; then
+            DOCKERFILE_PATH=$(find . -maxdepth 3 -name "Dockerfile" -not -path "./.git/*" | head -n 1)
+          fi
+
+          if [ -n "$DOCKERFILE_PATH" ]; then
+            BUILD_CONTEXT=$(dirname "$DOCKERFILE_PATH")
+            echo "found=true" >> $GITHUB_OUTPUT
+            echo "dockerfile=$DOCKERFILE_PATH" >> $GITHUB_OUTPUT
+            echo "context=$BUILD_CONTEXT" >> $GITHUB_OUTPUT
+          else
+            echo "found=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: "Build and Launch Target Application"
         run: |
           docker network create zap-net
-          docker build -t target-app src/
+          if [ "${{ steps.locate_dockerfile.outputs.found }}" = "true" ]; then
+            docker build -t target-app -f "${{ steps.locate_dockerfile.outputs.dockerfile }}" "${{ steps.locate_dockerfile.outputs.context }}"
+          else
+            docker build -t target-app src/
+          fi
           docker run -d --name target-container --network zap-net -p 8080:8080 target-app
 
           echo "Waiting for target application at ${{ inputs.target_url }}..."

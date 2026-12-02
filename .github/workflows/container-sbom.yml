@@ -23,6 +23,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Checkout Engine Actions
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Vharse/Devsecops-Automation-Engine
+          ref: main
+          path: _engine
+          persist-credentials: false
+
       - name: Check Dockerfile Existence
         id: check_dockerfile
         run: |
@@ -45,7 +53,7 @@ jobs:
 
       - name: Trivy Container Scan
         if: steps.check_dockerfile.outputs.exists == 'true'
-        uses: ./.github/actions/trivy-action
+        uses: ./_engine/.github/actions/trivy-action
         with:
           scan-type: "image"
           image-ref: "local-test-image:latest"
@@ -65,7 +73,7 @@ jobs:
 
       - name: Generate SBOM
         if: always()
-        uses: ./.github/actions/trivy-action
+        uses: ./_engine/.github/actions/trivy-action
         with:
           scan-type: "fs"
           format: "spdx-json"
