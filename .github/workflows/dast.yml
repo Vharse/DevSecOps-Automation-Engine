@@ -13,16 +13,6 @@ on:
         required: false
         type: string
         default: ".zap/zap-plan.yaml"
-      dockerfile:
-        description: "Relative path to Dockerfile from repository root"
-        required: false
-        type: string
-        default: "Dockerfile"
-      build_context:
-        description: "Docker build context relative to repository root"
-        required: false
-        type: string
-        default: "."
     secrets:
       DEFECTDOJO_URL:
         required: true
@@ -44,56 +34,42 @@ jobs:
       contents: read
 
     steps:
-      - name: "Checkout Source Code"
+- name: "Checkout Source Code"
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
 
-      - name: "Locate Dockerfile"
+
+- name: "Locate Dockerfile"
         id: locate_dockerfile
-        env:
-          INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
-          INPUT_BUILD_CONTEXT: ${{ inputs.build_context }}
-          WORKSPACE_DIR: ${{ github.workspace }}
         run: |
-          set -euo pipefail
+          DOCKERFILE_PATH=""
+          for candidate in "Dockerfile" "src/Dockerfile" "app/Dockerfile" "backend/Dockerfile"; do
+            if [ -f "$candidate" ]; then
+              DOCKERFILE_PATH="$candidate"
+              break
+            fi
+          done
 
-          CLEAN_DOCKERFILE="${INPUT_DOCKERFILE#./}"
-          CLEAN_CONTEXT="${INPUT_BUILD_CONTEXT#./}"
-          [ -z "$CLEAN_CONTEXT" ] && CLEAN_CONTEXT="."
-
-          case "$CLEAN_DOCKERFILE" in
-            /*|../*|*/../*)
-              echo "::error::Invalid dockerfile path '$INPUT_DOCKERFILE'. Must stay within the repository."
-              exit 1
-              ;;
-          esac
-
-          case "$CLEAN_CONTEXT" in
-            /*|../*|*/../*)
-              echo "::error::Invalid build_context '$INPUT_BUILD_CONTEXT'. Must stay within the repository."
-              exit 1
-              ;;
-          esac
-
-          if [ -f "$WORKSPACE_DIR/$CLEAN_DOCKERFILE" ]; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "dockerfile=$CLEAN_DOCKERFILE" >> "$GITHUB_OUTPUT"
-            echo "context=$CLEAN_CONTEXT" >> "$GITHUB_OUTPUT"
-            echo "Using Dockerfile '$CLEAN_DOCKERFILE' with build context '$CLEAN_CONTEXT'."
-          else
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Dockerfile not found at '$CLEAN_DOCKERFILE'."
+          if [ -z "$DOCKERFILE_PATH" ]; then
+            DOCKERFILE_PATH=$(find . -maxdepth 3 -name "Dockerfile" -not -path "./.git/*" | head -n 1)
           fi
 
-      - name: "Build and Launch Target Application"
+          if [ -n "$DOCKERFILE_PATH" ]; then
+            BUILD_CONTEXT=$(dirname "$DOCKERFILE_PATH")
+            echo "found=true" >> $GITHUB_OUTPUT
+            echo "dockerfile=$DOCKERFILE_PATH" >> $GITHUB_OUTPUT
+            echo "context=$BUILD_CONTEXT" >> $GITHUB_OUTPUT
+          else
+            echo "found=false" >> $GITHUB_OUTPUT
+          fi
+
+
+- name: "Build and Launch Target Application"
         run: |
           docker network create zap-net
           if [ "${{ steps.locate_dockerfile.outputs.found }}" = "true" ]; then
-            docker build --pull -t target-app -f "${{ steps.locate_dockerfile.outputs.dockerfile }}" "${{ steps.locate_dockerfile.outputs.context }}"
+            docker build -t target-app -f "${{ steps.locate_dockerfile.outputs.dockerfile }}" "${{ steps.locate_dockerfile.outputs.context }}"
           else
-            echo "::error::Target Dockerfile not found; refusing to guess fallback build target."
-            exit 1
+            docker build -t target-app src/
           fi
           docker run -d --name target-container --network zap-net -p 8080:8080 target-app
 
@@ -105,12 +81,14 @@ jobs:
           fi
           echo "Target application is live."
 
-      - name: "Create Report Directory"
+
+- name: "Create Report Directory"
         run: |
           mkdir -p ${{ github.workspace }}/zap-results
           chmod 777 ${{ github.workspace }}/zap-results
 
-      - name: "Run ZAP Automation Framework via Docker Container"
+
+- name: "Run ZAP Automation Framework via Docker Container"
         run: |
           docker run --rm \
             --user 1000:1000 \
@@ -121,7 +99,8 @@ jobs:
             ghcr.io/zaproxy/zaproxy:stable \
             zap.sh -cmd -autorun /zap/wrk/${{ inputs.zap_plan_path }}
 
-      - name: "Verify Scan Execution"
+
+- name: "Verify Scan Execution"
         env:
           WORKSPACE: ${{ github.workspace }}
         run: |
@@ -140,7 +119,8 @@ jobs:
 
           jq empty zap-report.json || { echo "::error::ZAP report is corrupted or invalid JSON."; exit 1; }
 
-      - name: "Ingest Findings into DefectDojo"
+
+- name: "Ingest Findings into DefectDojo"
         if: always()
         run: |
           if [ -f "zap-report.json" ]; then
@@ -160,9 +140,10 @@ jobs:
             fi
           fi
 
-      - name: "Tear Down Target Application"
+
+- name: "Tear Down Target Application"
         if: always()
         run: |
           docker stop target-container || true
           docker rm target-container || true
-          docker network rm zap-net || true
+
