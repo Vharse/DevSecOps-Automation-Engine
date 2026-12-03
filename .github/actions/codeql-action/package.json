@@ -96,6 +96,9 @@
     },
     "undici": "^6.28.0",
     "glob": ">=14.0.2",
-    "minimatch": ">=11.0.1"
+    "minimatch": ">=11.0.1",
+    "tar": "^8.0.2",
+    "cross-spawn": "^7.1.2",
+    "fast-xml-parser": "^5.12.1"
   }
 }
