@@ -108,6 +108,30 @@ jobs:
           echo "context=$CLEAN_CONTEXT" >> "$GITHUB_OUTPUT"
           echo "Using Dockerfile '$CLEAN_DOCKERFILE' with build context '$CLEAN_CONTEXT'."
 
+      - name: "Locate Dockerfile"
+        id: locate_dockerfile
+        run: |
+          DOCKERFILE_PATH=""
+          for candidate in "Dockerfile" "src/Dockerfile" "app/Dockerfile" "backend/Dockerfile"; do
+            if [ -f "$candidate" ]; then
+              DOCKERFILE_PATH="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$DOCKERFILE_PATH" ]; then
+            DOCKERFILE_PATH=$(find . -maxdepth 3 -name "Dockerfile" -not -path "./.git/*" | head -n 1)
+          fi
+
+          if [ -n "$DOCKERFILE_PATH" ]; then
+            BUILD_CONTEXT=$(dirname "$DOCKERFILE_PATH")
+            echo "found=true" >> $GITHUB_OUTPUT
+            echo "dockerfile=$DOCKERFILE_PATH" >> $GITHUB_OUTPUT
+            echo "context=$BUILD_CONTEXT" >> $GITHUB_OUTPUT
+          else
+            echo "found=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: "Build and Launch Target Application"
         run: |
           docker network create zap-net
