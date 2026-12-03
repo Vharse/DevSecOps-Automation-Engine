@@ -14,15 +14,15 @@ on:
         type: string
         default: ".zap/zap-plan.yaml"
       dockerfile:
-        description: "Relative path to Dockerfile from repository root"
+        description: "Optional relative path to Dockerfile from repository root"
         required: false
         type: string
-        default: "Dockerfile"
+        default: ""
       build_context:
-        description: "Docker build context relative to repository root"
+        description: "Optional Docker build context relative to repository root"
         required: false
         type: string
-        default: "."
+        default: ""
     secrets:
       DEFECTDOJO_URL:
         required: true
@@ -60,31 +60,53 @@ jobs:
 
           CLEAN_DOCKERFILE="${INPUT_DOCKERFILE#./}"
           CLEAN_CONTEXT="${INPUT_BUILD_CONTEXT#./}"
-          [ -z "$CLEAN_CONTEXT" ] && CLEAN_CONTEXT="."
 
-          case "$CLEAN_DOCKERFILE" in
-            /*|../*|*/../*)
-              echo "::error::Invalid dockerfile path '$INPUT_DOCKERFILE'. Must stay within the repository."
+          if [ -n "$CLEAN_DOCKERFILE" ]; then
+            case "$CLEAN_DOCKERFILE" in
+              /*|../*|*/../*)
+                echo "::error::Invalid dockerfile path '$INPUT_DOCKERFILE'. Must stay within the repository."
+                exit 1
+                ;;
+            esac
+            if [ ! -f "$WORKSPACE_DIR/$CLEAN_DOCKERFILE" ]; then
+              echo "::error::Specified Dockerfile not found at '$CLEAN_DOCKERFILE'."
               exit 1
-              ;;
-          esac
-
-          case "$CLEAN_CONTEXT" in
-            /*|../*|*/../*)
-              echo "::error::Invalid build_context '$INPUT_BUILD_CONTEXT'. Must stay within the repository."
-              exit 1
-              ;;
-          esac
-
-          if [ -f "$WORKSPACE_DIR/$CLEAN_DOCKERFILE" ]; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "dockerfile=$CLEAN_DOCKERFILE" >> "$GITHUB_OUTPUT"
-            echo "context=$CLEAN_CONTEXT" >> "$GITHUB_OUTPUT"
-            echo "Using Dockerfile '$CLEAN_DOCKERFILE' with build context '$CLEAN_CONTEXT'."
+            fi
           else
-            echo "found=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Dockerfile not found at '$CLEAN_DOCKERFILE'."
+            CANDIDATES=()
+            for candidate in "src/Dockerfile" "Dockerfile"; do
+              if [ -f "$WORKSPACE_DIR/$candidate" ]; then
+                CANDIDATES+=("$candidate")
+              fi
+            done
+
+            if [ "${#CANDIDATES[@]}" -eq 1 ]; then
+              CLEAN_DOCKERFILE="${CANDIDATES[0]}"
+            elif [ "${#CANDIDATES[@]}" -gt 1 ]; then
+              echo "::error::Multiple Dockerfiles found (${CANDIDATES[*]}). Pass 'dockerfile' explicitly."
+              exit 1
+            else
+              echo "found=false" >> "$GITHUB_OUTPUT"
+              echo "::error::No Dockerfile found in src/ or repository root."
+              exit 1
+            fi
           fi
+
+          if [ -n "$CLEAN_CONTEXT" ]; then
+            case "$CLEAN_CONTEXT" in
+              /*|../*|*/../*)
+                echo "::error::Invalid build_context '$INPUT_BUILD_CONTEXT'. Must stay within the repository."
+                exit 1
+                ;;
+            esac
+          else
+            CLEAN_CONTEXT=$(dirname "$CLEAN_DOCKERFILE")
+          fi
+
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "dockerfile=$CLEAN_DOCKERFILE" >> "$GITHUB_OUTPUT"
+          echo "context=$CLEAN_CONTEXT" >> "$GITHUB_OUTPUT"
+          echo "Using Dockerfile '$CLEAN_DOCKERFILE' with build context '$CLEAN_CONTEXT'."
 
       - name: "Build and Launch Target Application"
         run: |
@@ -161,7 +183,6 @@ jobs:
           fi
 
       - name: "Tear Down Target Application"
-        if: always()
         run: |
           docker stop target-container || true
           docker rm target-container || true
