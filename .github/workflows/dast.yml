@@ -13,6 +13,16 @@ on:
         required: false
         type: string
         default: ".zap/zap-plan.yaml"
+      dockerfile:
+        description: "Optional relative path to Dockerfile from repository root"
+        required: false
+        type: string
+        default: ""
+      build_context:
+        description: "Optional Docker build context relative to repository root"
+        required: false
+        type: string
+        default: ""
     secrets:
       DEFECTDOJO_URL:
         required: true
@@ -36,38 +46,76 @@ jobs:
     steps:
       - name: "Checkout Source Code"
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
 
       - name: "Locate Dockerfile"
         id: locate_dockerfile
+        env:
+          INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
+          INPUT_BUILD_CONTEXT: ${{ inputs.build_context }}
+          WORKSPACE_DIR: ${{ github.workspace }}
         run: |
-          DOCKERFILE_PATH=""
-          for candidate in "Dockerfile" "src/Dockerfile" "app/Dockerfile" "backend/Dockerfile"; do
-            if [ -f "$candidate" ]; then
-              DOCKERFILE_PATH="$candidate"
-              break
+          set -euo pipefail
+
+          CLEAN_DOCKERFILE="${INPUT_DOCKERFILE#./}"
+          CLEAN_CONTEXT="${INPUT_BUILD_CONTEXT#./}"
+
+          if [ -n "$CLEAN_DOCKERFILE" ]; then
+            case "$CLEAN_DOCKERFILE" in
+              /*|../*|*/../*)
+                echo "::error::Invalid dockerfile path '$INPUT_DOCKERFILE'. Must stay within the repository."
+                exit 1
+                ;;
+            esac
+            if [ ! -f "$WORKSPACE_DIR/$CLEAN_DOCKERFILE" ]; then
+              echo "::error::Specified Dockerfile not found at '$CLEAN_DOCKERFILE'."
+              exit 1
             fi
-          done
-
-          if [ -z "$DOCKERFILE_PATH" ]; then
-            DOCKERFILE_PATH=$(find . -maxdepth 3 -name "Dockerfile" -not -path "./.git/*" | head -n 1)
-          fi
-
-          if [ -n "$DOCKERFILE_PATH" ]; then
-            BUILD_CONTEXT=$(dirname "$DOCKERFILE_PATH")
-            echo "found=true" >> $GITHUB_OUTPUT
-            echo "dockerfile=$DOCKERFILE_PATH" >> $GITHUB_OUTPUT
-            echo "context=$BUILD_CONTEXT" >> $GITHUB_OUTPUT
           else
-            echo "found=false" >> $GITHUB_OUTPUT
+            CANDIDATES=()
+            for candidate in "src/Dockerfile" "Dockerfile"; do
+              if [ -f "$WORKSPACE_DIR/$candidate" ]; then
+                CANDIDATES+=("$candidate")
+              fi
+            done
+
+            if [ "${#CANDIDATES[@]}" -eq 1 ]; then
+              CLEAN_DOCKERFILE="${CANDIDATES[0]}"
+            elif [ "${#CANDIDATES[@]}" -gt 1 ]; then
+              echo "::error::Multiple Dockerfiles found (${CANDIDATES[*]}). Pass 'dockerfile' explicitly."
+              exit 1
+            else
+              echo "found=false" >> "$GITHUB_OUTPUT"
+              echo "::error::No Dockerfile found in src/ or repository root."
+              exit 1
+            fi
           fi
+
+          if [ -n "$CLEAN_CONTEXT" ]; then
+            case "$CLEAN_CONTEXT" in
+              /*|../*|*/../*)
+                echo "::error::Invalid build_context '$INPUT_BUILD_CONTEXT'. Must stay within the repository."
+                exit 1
+                ;;
+            esac
+          else
+            CLEAN_CONTEXT=$(dirname "$CLEAN_DOCKERFILE")
+          fi
+
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "dockerfile=$CLEAN_DOCKERFILE" >> "$GITHUB_OUTPUT"
+          echo "context=$CLEAN_CONTEXT" >> "$GITHUB_OUTPUT"
+          echo "Using Dockerfile '$CLEAN_DOCKERFILE' with build context '$CLEAN_CONTEXT'."
 
       - name: "Build and Launch Target Application"
         run: |
           docker network create zap-net
           if [ "${{ steps.locate_dockerfile.outputs.found }}" = "true" ]; then
-            docker build -t target-app -f "${{ steps.locate_dockerfile.outputs.dockerfile }}" "${{ steps.locate_dockerfile.outputs.context }}"
+            docker build --pull -t target-app -f "${{ steps.locate_dockerfile.outputs.dockerfile }}" "${{ steps.locate_dockerfile.outputs.context }}"
           else
-            docker build -t target-app src/
+            echo "::error::Target Dockerfile not found; refusing to guess fallback build target."
+            exit 1
           fi
           docker run -d --name target-container --network zap-net -p 8080:8080 target-app
 
@@ -135,7 +183,7 @@ jobs:
           fi
 
       - name: "Tear Down Target Application"
-        if: always()
         run: |
           docker stop target-container || true
           docker rm target-container || true
+          docker network rm zap-net || true
