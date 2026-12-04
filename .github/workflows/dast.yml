@@ -39,6 +39,8 @@ on:
         required: false
       JWT_SECRET:
         required: false
+      APP_ENV_SECRETS:
+        required: false
 
 permissions:
   contents: read
@@ -119,7 +121,11 @@ jobs:
         env:
           APP_ENV_VARS: ${{ inputs.app_env }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          APP_ENV_SECRETS: ${{ secrets.APP_ENV_SECRETS }}
         run: |
+          ENV_FILE=$(mktemp)
+          trap 'rm -f "$ENV_FILE"' EXIT
+
           docker network create zap-net
           if [ "${{ steps.locate_dockerfile.outputs.found }}" = "true" ]; then
             docker build --pull -t target-app -f "${{ steps.locate_dockerfile.outputs.dockerfile }}" "${{ steps.locate_dockerfile.outputs.context }}"
@@ -128,9 +134,14 @@ jobs:
             exit 1
           fi
 
-          ENV_FILE=$(mktemp)
           if [ -n "$APP_ENV_VARS" ]; then
-            printf "%s\n" "$APP_ENV_VARS" > "$ENV_FILE"
+            printf "%s\n" "$APP_ENV_VARS" >> "$ENV_FILE"
+          fi
+          if [ -n "$JWT_SECRET" ]; then
+            printf "JWT_SECRET=%s\n" "$JWT_SECRET" >> "$ENV_FILE"
+          fi
+          if [ -n "$APP_ENV_SECRETS" ]; then
+            printf "%s\n" "$APP_ENV_SECRETS" >> "$ENV_FILE"
           fi
           if [ -n "$JWT_SECRET" ]; then
             printf "JWT_SECRET=%s\n" "$JWT_SECRET" >> "$ENV_FILE"
