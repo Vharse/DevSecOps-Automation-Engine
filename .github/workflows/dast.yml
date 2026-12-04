@@ -143,6 +143,9 @@ jobs:
           if [ -n "$APP_ENV_SECRETS" ]; then
             printf "%s\n" "$APP_ENV_SECRETS" >> "$ENV_FILE"
           fi
+          if [ -n "$JWT_SECRET" ]; then
+            printf "JWT_SECRET=%s\n" "$JWT_SECRET" >> "$ENV_FILE"
+          fi
 
           docker run -d --name target-container --network zap-net --env-file "$ENV_FILE" -p 8080:8080 target-app
           rm -f "$ENV_FILE"
