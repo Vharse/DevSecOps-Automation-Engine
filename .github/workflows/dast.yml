@@ -23,6 +23,11 @@ on:
         required: false
         type: string
         default: ""
+      app_env:
+        description: "Optional newline-separated KEY=VALUE runtime env vars for the target container"
+        required: false
+        type: string
+        default: ""
     secrets:
       DEFECTDOJO_URL:
         required: true
@@ -109,6 +114,8 @@ jobs:
           echo "Using Dockerfile '$CLEAN_DOCKERFILE' with build context '$CLEAN_CONTEXT'."
 
       - name: "Build and Launch Target Application"
+        env:
+          APP_ENV_VARS: ${{ inputs.app_env }}
         run: |
           docker network create zap-net
           if [ "${{ steps.locate_dockerfile.outputs.found }}" = "true" ]; then
@@ -117,7 +124,14 @@ jobs:
             echo "::error::Target Dockerfile not found; refusing to guess fallback build target."
             exit 1
           fi
-          docker run -d --name target-container --network zap-net -p 8080:8080 target-app
+
+          ENV_FILE=$(mktemp)
+          if [ -n "$APP_ENV_VARS" ]; then
+            printf "%s\n" "$APP_ENV_VARS" > "$ENV_FILE"
+          fi
+
+          docker run -d --name target-container --network zap-net --env-file "$ENV_FILE" -p 8080:8080 target-app
+          rm -f "$ENV_FILE"
 
           echo "Waiting for target application at ${{ inputs.target_url }}..."
           if ! timeout 60s bash -c 'until curl -s http://localhost:8080 > /dev/null; do sleep 2; done'; then
