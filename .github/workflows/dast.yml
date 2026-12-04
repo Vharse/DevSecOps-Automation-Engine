@@ -37,6 +37,8 @@ on:
         required: false
       APP_PASSWORD:
         required: false
+      JWT_SECRET:
+        required: false
 
 permissions:
   contents: read
@@ -116,6 +118,7 @@ jobs:
       - name: "Build and Launch Target Application"
         env:
           APP_ENV_VARS: ${{ inputs.app_env }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
         run: |
           docker network create zap-net
           if [ "${{ steps.locate_dockerfile.outputs.found }}" = "true" ]; then
@@ -128,6 +131,9 @@ jobs:
           ENV_FILE=$(mktemp)
           if [ -n "$APP_ENV_VARS" ]; then
             printf "%s\n" "$APP_ENV_VARS" > "$ENV_FILE"
+          fi
+          if [ -n "$JWT_SECRET" ]; then
+            printf "JWT_SECRET=%s\n" "$JWT_SECRET" >> "$ENV_FILE"
           fi
 
           docker run -d --name target-container --network zap-net --env-file "$ENV_FILE" -p 8080:8080 target-app
