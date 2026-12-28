@@ -29,7 +29,7 @@ jobs:
       - name: Checkout Engine Actions
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          repository: Vharse/Devsecops-Automation-Engine
+          repository: Vharse/DevSecOps-Automation-Engine
           ref: main
           path: _engine
           persist-credentials: false
